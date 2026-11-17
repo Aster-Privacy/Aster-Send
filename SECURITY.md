@@ -37,7 +37,7 @@ Mail between Aster users is encrypted on your device before it leaves it. So tha
 
 Encrypted data includes subject lines, message content, contacts, folder structure, search indices, and attachment data. Routing data that mail delivery depends on, such as sender and recipient addresses and timestamps, stays visible to the server.
 
-The web app runs code that your browser downloads from Aster each time you open it, so it relies on the server delivering the published code. The desktop and mobile apps are built from the public source, and their updates are signed, which removes that dependency. The Android and macOS builds also carry platform code signatures. The Windows installers don't carry an Authenticode signature.
+The web app runs code that your browser downloads from Aster each time you open it, so it relies on the server delivering the published code. The desktop and Android apps are built from the public source, and their updates are signed, which removes that dependency. The Android and macOS builds also carry platform code signatures. The Windows installers don't carry an Authenticode signature.
 
 ## Coordinated disclosure
 
