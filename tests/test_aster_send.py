@@ -58,6 +58,14 @@ class token_tests(unittest.TestCase):
     def test_redaction_of_plain_password(self):
         self.assertNotIn("unter", redact("hunter2"))
 
+    def test_redaction_hides_edges_and_length(self):
+        short = redact("hunter2")
+        long = redact("correct-horse-battery-staple")
+
+        self.assertEqual(short, long)
+        self.assertEqual(set(short), {"*"})
+        self.assertEqual(redact(""), "")
+
 
 class config_tests(unittest.TestCase):
     def setUp(self):
@@ -129,6 +137,43 @@ class icacls_tests(unittest.TestCase):
                 self.assertTrue(config.restrict_permissions(target))
 
             self.assertEqual(run.call_args.args[0][0], str(config.icacls_path()))
+
+    def test_grants_the_current_user_sid_not_the_username(self):
+        sid = "S-1-5-21-1004336348-1177238915-682003330-1001"
+        completed = mock.Mock(returncode=0)
+
+        with (
+            mock.patch.object(config.os, "name", "nt"),
+            mock.patch.dict(os.environ, {"USERNAME": "someone-else"}),
+            mock.patch.object(config, "current_user_sid", return_value=sid),
+            mock.patch.object(config.subprocess, "run", return_value=completed) as run,
+        ):
+            self.assertTrue(config.restrict_permissions(Path("config.toml")))
+
+        grant = run.call_args_list[-1].args[0]
+        self.assertIn(f"*{sid}:F", grant)
+        self.assertFalse(any("someone-else" in part for part in grant))
+
+    def test_refuses_to_guess_an_account_without_a_sid(self):
+        with (
+            mock.patch.object(config.os, "name", "nt"),
+            mock.patch.dict(os.environ, {"USERNAME": "someone-else"}),
+            mock.patch.object(config, "current_user_sid", return_value=None),
+            mock.patch.object(config.subprocess, "run") as run,
+        ):
+            self.assertFalse(config.restrict_permissions(Path("config.toml")))
+
+        run.assert_not_called()
+
+    @unittest.skipUnless(os.name == "nt", "Windows only")
+    def test_current_user_sid_matches_whoami(self):
+        sid = config.current_user_sid()
+        whoami = config.subprocess.run(
+            ["whoami", "/user", "/fo", "csv", "/nh"], capture_output=True, text=True, check=True
+        )
+
+        self.assertIsNotNone(sid)
+        self.assertIn(f'"{sid}"', whoami.stdout)
 
 
 class message_tests(unittest.TestCase):
