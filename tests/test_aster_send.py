@@ -141,27 +141,34 @@ class icacls_tests(unittest.TestCase):
     def test_grants_the_current_user_sid_not_the_username(self):
         sid = "S-1-5-21-1004336348-1177238915-682003330-1001"
         completed = mock.Mock(returncode=0)
+        target = Path("config.toml")
+        icacls = Path("icacls.exe")
 
         with (
             mock.patch.object(config.os, "name", "nt"),
+            mock.patch.object(config, "icacls_path", return_value=icacls),
             mock.patch.dict(os.environ, {"USERNAME": "someone-else"}),
             mock.patch.object(config, "current_user_sid", return_value=sid, create=True),
             mock.patch.object(config.subprocess, "run", return_value=completed) as run,
         ):
-            self.assertTrue(config.restrict_permissions(Path("config.toml")))
+            self.assertTrue(config.restrict_permissions(target))
 
         grant = run.call_args_list[-1].args[0]
         self.assertIn(f"*{sid}:F", grant)
         self.assertFalse(any("someone-else" in part for part in grant))
 
     def test_refuses_to_guess_an_account_without_a_sid(self):
+        target = Path("config.toml")
+        icacls = Path("icacls.exe")
+
         with (
             mock.patch.object(config.os, "name", "nt"),
+            mock.patch.object(config, "icacls_path", return_value=icacls),
             mock.patch.dict(os.environ, {"USERNAME": "someone-else"}),
             mock.patch.object(config, "current_user_sid", return_value=None, create=True),
             mock.patch.object(config.subprocess, "run") as run,
         ):
-            self.assertFalse(config.restrict_permissions(Path("config.toml")))
+            self.assertFalse(config.restrict_permissions(target))
 
         run.assert_not_called()
 
