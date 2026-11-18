@@ -145,7 +145,7 @@ class icacls_tests(unittest.TestCase):
         with (
             mock.patch.object(config.os, "name", "nt"),
             mock.patch.dict(os.environ, {"USERNAME": "someone-else"}),
-            mock.patch.object(config, "current_user_sid", return_value=sid),
+            mock.patch.object(config, "current_user_sid", return_value=sid, create=True),
             mock.patch.object(config.subprocess, "run", return_value=completed) as run,
         ):
             self.assertTrue(config.restrict_permissions(Path("config.toml")))
@@ -158,7 +158,7 @@ class icacls_tests(unittest.TestCase):
         with (
             mock.patch.object(config.os, "name", "nt"),
             mock.patch.dict(os.environ, {"USERNAME": "someone-else"}),
-            mock.patch.object(config, "current_user_sid", return_value=None),
+            mock.patch.object(config, "current_user_sid", return_value=None, create=True),
             mock.patch.object(config.subprocess, "run") as run,
         ):
             self.assertFalse(config.restrict_permissions(Path("config.toml")))
