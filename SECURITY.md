@@ -28,14 +28,14 @@ We don't pursue legal action against researchers who:
 
 ## Encryption architecture
 
-All encryption and decryption happens on your device. The server never has access to your plaintext data.
+`aster-send` protects mail with TLS while it is in transit to the SMTP server. Mail sent this way is not end-to-end encrypted, so the SMTP server can read it. On Aster's servers, it is stored with zero-access encryption.
 
-| Channel | Protocol |
+| Channel | Protection |
 |---|---|
-| Aster to Aster | X3DH and Double Ratchet with ML-KEM-768 (post-quantum) |
-| Aster to external recipients | Ed25519 OpenPGP, portable keys that work with any OpenPGP client |
+| `aster-send` to the SMTP server | STARTTLS by default, with certificate verification |
+| Mail stored on Aster's servers | Zero-access encryption |
 
-Encrypted metadata includes subject lines, message content, contacts, folder structure, search indices, timestamps, and attachment data.
+For the encryption that the Aster apps use, see the [Aster Mail security policy](https://github.com/Aster-Privacy/Aster-Mail/blob/main/SECURITY.md).
 
 ## Coordinated disclosure
 
