@@ -925,5 +925,81 @@ class preset_escaping_tests(unittest.TestCase):
                 presets.render(item.key, self.values("pw\nINJECTED = 1"))
 
 
+class fake_keyring:
+    def __init__(self):
+        self.secrets = {}
+
+    def get_password(self, service, name):
+        return self.secrets.get((service, name))
+
+    def set_password(self, service, name, secret):
+        self.secrets[(service, name)] = secret
+
+
+class setup_storage_tests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        patcher = mock.patch.dict(os.environ, {"ASTER_SEND_CONFIG_DIR": self.directory.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+        self.keyring = fake_keyring()
+        module_patcher = mock.patch.dict(sys.modules, {"keyring": self.keyring})
+        module_patcher.start()
+        self.addCleanup(module_patcher.stop)
+
+    def run_setup(self, name, secret):
+        answers = ["smtp.example.com", "587", "starttls", name, f"{name}@example.com", "", ""]
+
+        with mock.patch.object(cli, "prompt_secret", return_value=secret):
+            with mock.patch("builtins.input", side_effect=answers):
+                with mock.patch.object(sys, "stdout", io.StringIO()):
+                    with mock.patch.object(sys, "stderr", io.StringIO()):
+                        return cli.main(["--profile", name, "setup"])
+
+    def file_text(self):
+        return config.config_path().read_text(encoding="utf-8")
+
+    def test_setup_keeps_other_keychain_profiles_out_of_the_file(self):
+        self.assertEqual(self.run_setup("first", "sample-first-value"), 0)
+        self.assertEqual(self.run_setup("second", "sample-second-value"), 0)
+
+        self.assertNotIn("sample-first-value", self.file_text())
+        self.assertNotIn("sample-second-value", self.file_text())
+
+        loaded = config.load()
+
+        self.assertEqual(loaded.get("first").secret, "sample-first-value")
+        self.assertEqual(loaded.get("second").secret, "sample-second-value")
+
+    def test_saving_a_loaded_configuration_keeps_keychain_values_out_of_the_file(self):
+        self.assertEqual(self.run_setup("first", "sample-first-value"), 0)
+
+        config.save(config.load())
+
+        self.assertNotIn("sample-first-value", self.file_text())
+        self.assertEqual(config.load().get("first").secret, "sample-first-value")
+
+    def test_setup_keeps_passwords_stored_in_the_file(self):
+        settings = config.configuration(path=config.config_path(), default_profile="first")
+        settings.profiles["first"] = sample_profile(name="first", secret="sample-file-value")
+        config.save(settings)
+
+        self.assertEqual(self.run_setup("second", "sample-second-value"), 0)
+
+        self.assertIn('password = "sample-file-value"', self.file_text())
+        self.assertEqual(config.load().get("first").secret, "sample-file-value")
+
+    def test_setup_uses_the_file_when_the_keychain_is_unavailable(self):
+        self.assertEqual(self.run_setup("first", "sample-first-value"), 0)
+
+        with mock.patch.object(self.keyring, "set_password", side_effect=RuntimeError):
+            self.assertEqual(self.run_setup("second", "sample-second-value"), 0)
+
+        self.assertNotIn("sample-first-value", self.file_text())
+        self.assertIn('password = "sample-second-value"', self.file_text())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -194,12 +194,8 @@ def command_setup(args: argparse.Namespace) -> int:
         settings.default_profile = name
 
     stored_in_keyring = config.write_keyring_secret(name, secret)
-
-    if stored_in_keyring:
-        entry.secret = ""
-
+    entry.secret_from_keyring = stored_in_keyring
     path = config.save(settings)
-    entry.secret = secret
 
     report()
     report(f"Saved profile '{name}' to {path}")
