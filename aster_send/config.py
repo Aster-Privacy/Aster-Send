@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -11,6 +12,9 @@ from .token import parse_aster_token
 
 KEYRING_SERVICE = "aster-send"
 CONFIG_FILE_NAME = "config.toml"
+SID_PATTERN = re.compile(r"^S-1-\d+(-\d+)+$")
+TOKEN_QUERY = 0x0008
+TOKEN_USER_CLASS = 1
 
 
 class config_error(Exception):
@@ -312,6 +316,69 @@ def icacls_path() -> Path:
     return root / "System32" / "icacls.exe"
 
 
+def current_user_sid() -> str | None:
+    if os.name != "nt":
+        return None
+
+    import ctypes
+    from ctypes import wintypes
+
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    advapi32.OpenProcessToken.argtypes = [
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.HANDLE),
+    ]
+    advapi32.GetTokenInformation.argtypes = [
+        wintypes.HANDLE,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    advapi32.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+
+    token = wintypes.HANDLE()
+
+    if not advapi32.OpenProcessToken(
+        kernel32.GetCurrentProcess(), TOKEN_QUERY, ctypes.byref(token)
+    ):
+        return None
+
+    try:
+        size = wintypes.DWORD()
+        advapi32.GetTokenInformation(token, TOKEN_USER_CLASS, None, 0, ctypes.byref(size))
+
+        if not size.value:
+            return None
+
+        buffer = ctypes.create_string_buffer(size.value)
+
+        if not advapi32.GetTokenInformation(
+            token, TOKEN_USER_CLASS, buffer, size, ctypes.byref(size)
+        ):
+            return None
+
+        sid = ctypes.cast(buffer, ctypes.POINTER(ctypes.c_void_p))[0]
+        text = ctypes.c_void_p()
+
+        if not advapi32.ConvertSidToStringSidW(sid, ctypes.byref(text)):
+            return None
+
+        try:
+            value = ctypes.wstring_at(text.value)
+        finally:
+            kernel32.LocalFree(text)
+    finally:
+        kernel32.CloseHandle(token)
+
+    return value if SID_PATTERN.match(value) else None
+
+
 def restrict_permissions(path: Path) -> bool:
     if os.name != "nt":
         try:
@@ -321,12 +388,12 @@ def restrict_permissions(path: Path) -> bool:
 
         return True
 
-    account = os.environ.get("USERNAME", "").strip()
+    sid = current_user_sid()
 
-    if not account:
+    if sid is None:
         return False
 
-    steps = (["/reset"], ["/inheritance:r", "/grant:r", f"{account}:F"])
+    steps = (["/reset"], ["/inheritance:r", "/grant:r", f"*{sid}:F"])
 
     try:
         for step in steps:

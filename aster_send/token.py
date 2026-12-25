@@ -6,6 +6,7 @@ ASTER_HOST = "mx.astermail.org"
 ASTER_PORT = 587
 ASTER_SECURITY = "starttls"
 ASTER_DOMAIN = "astermail.org"
+REDACTION_MASK = "*" * 8
 SELECTOR_ALPHABET = frozenset("abcdefghijklmnopqrstuvwxyz234567")
 SECRET_ALPHABET = frozenset(
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
@@ -54,9 +55,6 @@ def redact(secret: str) -> str:
     parsed = parse_aster_token(secret)
 
     if parsed is not None:
-        return f"{parsed.username}_{'*' * 8}"
+        return f"{parsed.username}_{REDACTION_MASK}"
 
-    if len(secret) <= 4:
-        return "*" * len(secret)
-
-    return f"{secret[:2]}{'*' * (len(secret) - 4)}{secret[-2:]}"
+    return REDACTION_MASK if secret else ""
