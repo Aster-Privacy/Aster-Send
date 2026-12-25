@@ -33,6 +33,7 @@ class profile:
     username: str = ""
     default_to: str = ""
     allow_plaintext_auth: bool = False
+    secret_from_keyring: bool = False
 
     def resolved_username(self) -> str:
         return self.username or self.address
@@ -179,6 +180,7 @@ def load(path: Path | None = None) -> configuration:
 
         if not entry.secret:
             entry.secret = read_keyring_secret(name)
+            entry.secret_from_keyring = bool(entry.secret)
 
         result.profiles[name] = apply_token_defaults(entry)
 
@@ -296,7 +298,7 @@ def render(settings: configuration) -> str:
 
             lines.append(f"{key} = {rendered}")
 
-        if entry.secret:
+        if entry.secret and not entry.secret_from_keyring:
             lines.append(f"password = {quote(entry.secret)}")
 
         lines.append("")
